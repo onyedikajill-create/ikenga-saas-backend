@@ -1,0 +1,159 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Multi-Tenant Organization
+model Tenant {
+  id            String   @id @default(cuid())
+  name          String   @unique
+  slug          String   @unique
+  logo          String?
+  description   String?
+  owner_id      String
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+  
+  // Relations
+  users         User[]
+  calendars     Calendar[]
+  social_accounts SocialAccount[]
+  content_batches ContentBatch[]
+  analytics     Analytics[]
+  
+  @@index([owner_id])
+}
+
+// Users within Tenant
+model User {
+  id            String   @id @default(cuid())
+  email         String
+  password      String
+  name          String
+  role          String   @default("member") // owner, editor, viewer
+  tenant_id     String
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+  
+  tenant        Tenant   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  
+  @@unique([email, tenant_id])
+  @@index([tenant_id])
+}
+
+// Social Media Accounts
+model SocialAccount {
+  id            String   @id @default(cuid())
+  platform      String   // instagram, facebook, linkedin, tiktok, youtube, twitter, whatsapp
+  username      String
+  platform_id   String
+  access_token  String?
+  refresh_token String?
+  tenant_id     String
+  connected_at  DateTime @default(now())
+  
+  tenant        Tenant   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  posts         Post[]
+  
+  @@unique([platform, platform_id])
+  @@index([tenant_id])
+}
+
+// Weekly Content Calendar
+model Calendar {
+  id            String   @id @default(cuid())
+  week_number   Int
+  start_date    DateTime
+  end_date      DateTime
+  theme         String
+  goal          String?
+  tenant_id     String
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+  
+  tenant        Tenant   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  batches       ContentBatch[]
+  
+  @@unique([tenant_id, week_number])
+  @@index([tenant_id])
+}
+
+// 7-Day Content Batch
+model ContentBatch {
+  id            String   @id @default(cuid())
+  calendar_id   String
+  day           Int      // 1-7
+  pillar        String   // opportunity, impact, educational, funding, quick_win, community, vision
+  video_script  String?
+  captions      Json     // { whatsapp, facebook, linkedin }
+  hashtags      String[]
+  image_prompts Json?
+  tenant_id     String
+  created_at    DateTime @default(now())
+  updated_at    DateTime @updatedAt
+  
+  calendar      Calendar @relation(fields: [calendar_id], references: [id], onDelete: Cascade)
+  tenant        Tenant   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  posts         Post[]
+  
+  @@unique([calendar_id, day])
+  @@index([tenant_id])
+  @@index([calendar_id])
+}
+
+// Published Posts
+model Post {
+  id            String   @id @default(cuid())
+  platform      String
+  content_batch_id String
+  social_account_id String
+  status        String   @default("drafted") // drafted, scheduled, published, failed
+  platform_post_id String?
+  scheduled_at  DateTime?
+  published_at  DateTime?
+  video_url     String?
+  image_urls    String[]
+  posted_at     DateTime @default(now())
+  
+  content_batch ContentBatch @relation(fields: [content_batch_id], references: [id], onDelete: Cascade)
+  social_account SocialAccount @relation(fields: [social_account_id], references: [id], onDelete: Cascade)
+  analytics     Analytics[]
+  
+  @@index([social_account_id])
+  @@index([content_batch_id])
+  @@index([status])
+}
+
+// Post Analytics
+model Analytics {
+  id            String   @id @default(cuid())
+  post_id       String
+  tenant_id     String
+  platform      String
+  reach         Int      @default(0)
+  impressions   Int      @default(0)
+  clicks        Int      @default(0)
+  saves         Int      @default(0)
+  shares        Int      @default(0)
+  comments      Int      @default(0)
+  dms           Int      @default(0)
+  website_clicks Int     @default(0)
+  demo_requests Int      @default(0)
+  engagement_rate Float  @default(0)
+  ctr           Float    @default(0)
+  fetched_at    DateTime @default(now())
+  
+  post          Post     @relation(fields: [post_id], references: [id], onDelete: Cascade)
+  tenant        Tenant   @relation(fields: [tenant_id], references: [id], onDelete: Cascade)
+  
+  @@index([post_id])
+  @@index([tenant_id])
+  @@index([fetched_at])
+}
